@@ -2,28 +2,29 @@
 
 For Osher · [Rasp-pi, bc301ac](https://github.com/shadowfight501/Rasp-pi/tree/bc301ac246764a334aae74164b82ac34c03de713) · QEMU raspi3b · AArch64
 
-Osher, you already have a working serial console. Now give your first program a different job. It will find a second program on a disk, copy it into RAM and let the CPU start executing it.
+Osher, your loader copies the first 512 bytes of the **kernel partition** into RAM at `0x00100000`. After checking the image, **the loader jumps to that address. The very next instruction the CPU executes belongs to your kernel.**
 
-### 01 · Decide who loads what
+### 01 · Two reads, then a jump
 
-In this lab QEMU starts only `bootloader.img`. The loader talks to the emulated SD controller. It reads the master boot record (MBR) in sector zero, finds the kernel partition and reads its first sector. Only the kernel contains the greeting.
+QEMU starts only `bootloader.img`. Your loader reads two sectors from the SD card. Each sector is 512 bytes. Its number is called a logical block address (LBA).
+
+**First read.** The loader reads sector 0, the master boot record (MBR). It looks up the kernel partition’s starting LBA, here 2048. The CPU never executes the MBR.
+
+**Second read.** The loader copies sector 2048 into RAM at `0x00100000`. This sector holds the entire kernel. The CPU is still running the loader until it executes `br x0` with that address in `x0`.
 
 ```text
-QEMU      loads bootloader.img at RAM 0x00080000
-Loader    reads LBA 0 into a 512-byte buffer
-Loader    reads the chosen sector into RAM 0x00100000
-CPU       branches to 0x00100000
-Kernel    sends Hello from kernel to PL011
+Last loader instruction     br x0      Jump to 0x00100000
+First kernel instruction    b entry    Skip the tag at offset 4
 ```
 
-An **LBA** is a logical block address. Count sectors from zero. One sector here is 512 bytes. The MBR supplies data to your code. The CPU never executes the MBR.
+The kernel sets up its stack and calls `kernel_main`, which prints `Hello from kernel` over PL011.
 
 ### 02 · Keep disk locations separate from RAM addresses
 
 | Location | Meaning |
 | --- | --- |
 | SD sector 0 | The MBR holds four partition records and a signature. |
-| SD sector 2048 | The starting location chosen for the first experiment. |
+| SD sector 2048 | First sector of the kernel partition in this example. |
 | RAM 0x00080000 | Loader entry point. Its stack grows down from here. |
 | RAM 0x00100000 | Kernel entry point. Its stack grows down into the gap. |
 
