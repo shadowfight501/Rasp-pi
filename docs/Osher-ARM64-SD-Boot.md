@@ -1,6 +1,6 @@
 # 1 · Load a kernel from an SD card
 
-For Osher · [Rasp-pi, bc301ac](https://github.com/shadowfight501/Rasp-pi/tree/bc301ac246764a334aae74164b82ac34c03de713) · QEMU raspi3b · AArch64
+For Osher · [Rasp-pi / sd-lab](https://github.com/shadowfight501/Rasp-pi/tree/main/sd-lab) · QEMU raspi3b · AArch64
 
 Osher, your loader copies the first 512 bytes of the **kernel partition** into RAM at `0x00100000`. After checking the image, **the loader jumps to that address. The very next instruction the CPU executes belongs to your kernel.**
 
@@ -30,16 +30,16 @@ The kernel sets up its stack and calls `kernel_main`, which prints `Hello from k
 
 Sector 2048 starts at byte `2048 × 512 = 0x100000` on disk. That happens to match the RAM address. Move the sector later and watch which number changes.
 
-### 03 · Set up a separate workspace
+### 03 · Open the SD lab
 
-Start from your repository root on Debian or Ubuntu. Reuse the ideas in `boot.S` and the PL011 routines in `kernel.c`. Keep the original project intact.
+From the repository root on Debian or Ubuntu, enter the supplied `sd-lab` folder. The Makefile is ready. You write the source files there as you work through the steps.
 
 ```bash
 sudo apt update
-sudo apt install gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu \
+sudo apt install make gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu \
     python3 qemu-system-arm
-mkdir -p sd-lab && cd sd-lab
-qemu-system-aarch64 -machine help | grep raspi3b
+cd sd-lab
+make help
 ```
 
 **Scope**  ·  Use ordinary image files only. This QEMU card has no filesystem. On a physical Pi 3, the firmware normally needs a separate FAT boot partition for the loader. See page 8 before trying hardware.
@@ -83,58 +83,52 @@ Offset 8   ...            kernel startup instructions
 
 **Checkpoint**  ·  The kernel begins with a branch. A blank sector must fail the marker check. The marker only catches simple mistakes. Use your own trusted local images.
 
-## 3 · Compile and check both entries
+## 3 · Build and check both images
 
-The commands below assume Bash and the same Linux cross compiler as your current Makefile. Put your SD functions in `sd.c`. An empty `sd.c` is fine until you start the controller steps.
+Run these commands in `sd-lab`. The Makefile handles compiling, linking and converting each ELF file to a raw image. You can build the loader and kernel independently.
 
-### 01 · Build the loader
+### 01 · Start the loader on its own
 
-Run these commands inside `sd-lab`. Save them in a Bash script if you want to rebuild often. Use the same shell for both builds so the flag array stays defined.
-
-```bash
-flags=(-Wall -Wextra -Os -g -ffreestanding -fno-builtin
-       -fno-stack-protector -fno-pic -fno-pie -mstrict-align
-       -mgeneral-regs-only -mcpu=cortex-a53)
-
-aarch64-linux-gnu-gcc "${flags[@]}" -c start.S loader.c sd.c
-aarch64-linux-gnu-ld -T loader.ld -o bootloader.elf \
-    start.o loader.o sd.o
-aarch64-linux-gnu-objcopy -O binary bootloader.elf bootloader.img
-```
-
-### 02 · Build the kernel separately
+Prepare `start.S`, `loader.c` and `loader.ld` from step 2. Create `sd.c` for the card driver. You can leave it empty while the loader only prints a line and waits.
 
 ```bash
-aarch64-linux-gnu-gcc "${flags[@]}" -c kernel.S -o entry.o
-aarch64-linux-gnu-gcc "${flags[@]}" -c kernel.c -o kernel.o
-aarch64-linux-gnu-ld -T kernel.ld -o kernel.elf entry.o kernel.o
-aarch64-linux-gnu-objcopy -O binary kernel.elf kernel.img
+make loader
+make run-loader
 ```
 
-Give `kernel.S` and `kernel.c` different object names. Otherwise the second compile can overwrite the first one. Only the raw `kernel.img` goes in the partition.
+The first command builds `bootloader.elf` and `bootloader.img`. The second starts QEMU without attaching your SD image. Look for `loader: start` and press **Ctrl+C**. If QEMU cannot find the board, check `qemu-system-aarch64 -machine help | grep raspi3b`.
 
-### 03 · Check the addresses and the payload
+### 02 · Build the kernel and inspect both images
+
+Once you have written `kernel.S`, `kernel.c` and `kernel.ld`, run the next two commands. The Makefile gives the assembly file and C file separate object names, `entry.o` and `kernel.o`.
 
 ```bash
-aarch64-linux-gnu-nm -n bootloader.elf | grep ' _start$'
-aarch64-linux-gnu-nm -n kernel.elf | grep ' _start$'
-wc -c kernel.img
-od -An -tx1 -N 8 kernel.img
-strings -f bootloader.img kernel.img | grep 'Hello from kernel'
+make kernel
+make check
 ```
 
-**Checkpoint**  ·  Look for `0x80000` and `0x100000` in that order. The raw kernel must fit in one sector. Its first eight bytes should match step 2. Check the two images individually to confirm that only the kernel contains the greeting.
+| Check | What to look for |
+| --- | --- |
+| bootloader.elf | The loader’s _start is at 0x80000. |
+| kernel.elf | The kernel’s _start is at 0x100000. |
+| kernel.img | At most 512 bytes, starting with 02 00 00 14 4B 52 4E 31. |
+| Greeting | Only kernel.img contains Hello from kernel. |
 
-**First run**  ·  Before implementing SD reads, start the loader alone. You should see `loader: start`. Exit with **Ctrl+C**. Keep `-serial stdio` for the first serial port.
+**Checkpoint**  ·  No card builder is needed yet. If a file is missing, read the first message from Make. It tells you which file to create.
+
+### 03 · See what Make does for you
 
 ```bash
-qemu-system-aarch64 -M raspi3b -kernel bootloader.img \
-    -serial stdio -display none -monitor none
+make -Bn kernel
 ```
+
+The `-B` flag requests a full rebuild. The `-n` flag prints the commands without running them. Find the two compiler calls, the linker command that reads `kernel.ld` and the `objcopy` command that produces `kernel.img`.
+
+Use `make clean` to remove generated files, including `sd.img`. Your sources stay in place. If you change compilers, clean first and set the prefix, for example `export CROSS=aarch64-none-elf-`.
 
 ## 4 · Make the raw SD image
 
-Write `mkcard.py` to create a regular file, `sd.img`. Never open a disk or block device. From now on use the launch command on page 8 so QEMU sees your SD card.
+Write `mkcard.py` to read `kernel.img` and create a regular file called `sd.img`. Make runs this script when the kernel or script changes. Never open a disk or block device.
 
 ### 01 · Lay out a 64 MiB card
 
@@ -162,11 +156,11 @@ seek to first_LBA × 512 and write the zero-padded kernel
 ### 03 · Check the card before debugging the driver
 
 ```bash
-python3 mkcard.py
-od -An -tx1 -j 446 -N 16 sd.img
-od -An -tx1 -j 510 -N 2 sd.img
-od -An -tx1 -j 1048576 -N 8 sd.img
+make card
+make inspect
 ```
+
+Check these bytes. Use `make run` from now on to boot with the card attached.
 
 ```text
 00 00 00 00 da 00 00 00 00 08 00 00 01 00 00 00
@@ -287,13 +281,13 @@ br x0       jump to the first byte of the kernel
 
 ## 8 · Prove the kernel came from SD
 
-After each change, rebuild the affected image. Regenerate `sd.img` whenever the kernel changes. Launch QEMU with only the loader on the `-kernel` option.
+Inside `sd-lab`, use the command below. Make rebuilds changed files and repacks the SD image when needed. QEMU starts only `bootloader.img` and attaches `sd.img` as the card.
 
 ```bash
-qemu-system-aarch64 -M raspi3b -kernel bootloader.img \
-    -drive file=sd.img,if=sd,format=raw,snapshot=on \
-    -serial stdio -display none -monitor none
+make run
 ```
+
+From the repository root, use `make sd` to build everything or `make sd-run` to build and boot. The original `make run` at the root still starts your earlier project.
 
 ### 01 · Read the terminal from top to bottom
 
@@ -305,20 +299,20 @@ loader: jump 0x00100000
 Hello from kernel
 ```
 
-Press **Ctrl+C** to stop. To see disk traffic, append `-trace enable=sdhci_send_command` to the QEMU command if your build supports the event. Look for two CMD17 requests, first `0x00000000`, then `0x00100000` in byte mode.
+Press **Ctrl+C** to stop. Run `make trace` inside `sd-lab` to see disk commands if QEMU supports the `sdhci_send_command` event. Look for two CMD17 requests, first `0x00000000`, then `0x00100000` in byte mode.
 
 ### 02 · Keep the loader unchanged for three experiments
 
-**Move the kernel.** Regenerate the card with the raw entry in slot 3 at LBA 4096. Leave the old slot and old sector empty. Expect LBA `0x00001000` and the same greeting. The second CMD17 argument becomes `0x00200000`. The jump still goes to `0x00100000`.
+**Move the kernel.** Regenerate the card with the raw entry in slot 3 at LBA 4096. Leave the old slot and old sector empty. Use `make inspect LBA=4096` to examine the new location. Boot again and expect LBA `0x00001000` and the same greeting. The second CMD17 argument becomes `0x00200000`. The jump still goes to `0x00100000`.
 
 **Remove the kernel.** Keep a valid MBR but fill the kernel sector with zeros. Expect a tag error. You should see neither the jump line nor the greeting. Restore the working image afterwards.
 
-**Change the message.** Rebuild only the kernel with a new greeting and repack the card. If you see the new words with the same loader, you have proved where the code came from.
+**Change the message.** Edit the greeting in `kernel.c` and use `make run` again. If you see the new words with the same loader, you have proved where the code came from.
 
 ### 03 · Know where the experiment ends
 
 This is a QEMU lab. A real Pi 3 normally loads your first image from a FAT firmware partition. Its raw kernel partition can still have no filesystem. A board also needs the correct GPIO routing, PL011 setup, SD clock and power-up delays. This SD image alone cannot start a physical Pi.
 
-**Reference run**  ·  QEMU 11.1.4, raspi3b, AArch64 ELF GCC 16.2. The Bash commands use the Linux tool names from your repository. Hardware was not tested.
+**Reference run**  ·  QEMU 11.1.4, raspi3b, AArch64 ELF GCC 16.2. The Makefile defaults to the Linux cross compiler. Hardware was not tested.
 
 [QEMU Pi models](https://www.qemu.org/docs/master/system/arm/raspi.html) · [QEMU SD model](https://github.com/qemu/qemu/blob/master/hw/sd/sd.c) · [Raspberry Pi boot sequence](https://www.raspberrypi.com/documentation/computers/raspberry-pi.html#boot-sequence)
