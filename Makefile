@@ -3,8 +3,9 @@ debug: QEMU_EXTRA = $(QEMU_DEBUG)
 run debug: kernel8.img
 	qemu-system-aarch64 -M raspi3b -kernel kernel8.img -serial stdio -display none $(QEMU_EXTRA)
 
-kernel8.elf : boot.S kernel.c linker.ld
-	aarch64-linux-gnu-gcc -Wall -O2 -g -ffreestanding -nostdlib -nostartfiles -mgeneral-regs-only -fno-pic -no-pie -T linker.ld boot.S kernel.c -Wl,--build-id=none -o kernel8.elf
+# kernel.c includes kprintf.c and uart.h directly.
+kernel8.elf : boot.S kernel.c kprintf.c uart.h linker.ld Makefile
+	aarch64-linux-gnu-gcc -Wall -O0 -g -ffreestanding -nostdlib -nostartfiles -mgeneral-regs-only -fno-pic -no-pie -T linker.ld boot.S kernel.c -Wl,--build-id=none -o kernel8.elf
 kernel8.img: kernel8.elf
 	aarch64-linux-gnu-objcopy -O binary kernel8.elf kernel8.img
 

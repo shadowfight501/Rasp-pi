@@ -4,7 +4,7 @@ CROSS ?= aarch64-linux-gnu-
 CC := $(CROSS)gcc
 LD := $(CROSS)ld
 OBJCOPY := $(CROSS)objcopy
-CFLAGS := -Wall -Wextra -Os -g -ffreestanding -fno-builtin \
+CFLAGS := -Wall -Wextra -O0 -g -ffreestanding -fno-builtin \
           -fno-stack-protector -fno-pic -fno-pie -mstrict-align \
           -mgeneral-regs-only -mcpu=cortex-a53 -MMD -MP
 
