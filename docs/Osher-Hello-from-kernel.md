@@ -91,3 +91,52 @@ Check that you saved `kernel.c`. Your Makefile compiles `boot.S` and `kernel.c` 
 **Test scope**  ·  Verified with AArch64 ELF GCC 16.2 and QEMU 11.1.4. The commands here use your Linux tool names. A physical Pi also needs pin routing and UART setup.
 
 [boot.S](https://github.com/shadowfight501/Rasp-pi/blob/bc301ac246764a334aae74164b82ac34c03de713/boot.S) · [kernel.c](https://github.com/shadowfight501/Rasp-pi/blob/bc301ac246764a334aae74164b82ac34c03de713/kernel.c) · [Makefile](https://github.com/shadowfight501/Rasp-pi/blob/bc301ac246764a334aae74164b82ac34c03de713/Makefile) · [QEMU serial ports](https://github.com/qemu/qemu/blob/master/hw/arm/bcm2835_peripherals.c) · [BCM2835 manual, §13](https://datasheets.raspberrypi.com/bcm2835/bcm2835-peripherals.pdf)
+
+## Where did the last digit go?
+
+Osher, your original `kprintf` test passes `255` to `%x`. That’s `FF` in hex. Look at the end of the number your kernel printed in QEMU. Only one `F` made it to the terminal.
+
+```text
+Observed    0x00000000000000F
+Expected    0x00000000000000FF
+```
+
+### 01 · Make the bug easy to see
+
+Try two numbers that differ only in the last digit. In `kernel_main`, keep the greeting and insert these four lines just before `while (1) {}`. Call `uart_puthex` directly so you can test it on its own.
+
+```c
+uart_puthex(0xA0);
+uart_puts("\r\n");
+uart_puthex(0xAF);
+uart_puts("\r\n");
+```
+
+Run `make -B run`. Both numbers print as `0x00000000000000A`. Press **Ctrl+C**.
+
+### 02 · Trace the last two iterations
+
+Find `uart_puthex` in **kernel.c**. This build uses that copy. Each hex digit represents four bits, so a 64-bit value needs 16 digits when you include leading zeros.
+
+```c
+int shift = 60,digit;
+while(shift > 0)
+{
+    digit = (n >> shift & 15);
+    shift -= 4;
+    /* ... */
+}
+```
+
+**Hint**  ·  Write down the shifts the loop actually uses, starting with `60, 56, 52`. For `0xAF`, a shift of 4 selects the `A`. Which shift selects the `F`? Does the loop run for that value?
+
+### 03 · Check your fix
+
+Change the loop condition and run `make -B run` again. Look for these two lines below the greeting. Count the digits after `0x` and check the last one on each line.
+
+```text
+0x00000000000000A0
+0x00000000000000AF
+```
+
+Test `255` again. When you see both Fs, remove the four test lines and keep the greeting.
