@@ -114,7 +114,7 @@ make check
 | kernel.img | At most 512 bytes, starting with 02 00 00 14 4B 52 4E 31. |
 | Greeting | Only kernel.img contains Hello from kernel. |
 
-**Checkpoint**  ·  No card builder is needed yet. If a file is missing, read the first message from Make. It tells you which file to create.
+**Checkpoint**  ·  No SD card is needed yet. To step through the loader with GDB, see step 9.
 
 ### 03 · See what Make does for you
 
@@ -267,7 +267,7 @@ Decode each integer byte by byte, casting to `uint32_t` before shifting. The fir
 
 ### 03 · Transfer control to the kernel
 
-Print the starting LBA. Read that sector into RAM at `0x100000`. Check bytes 4 through 7 for `KRN1`. If they differ, print `STOP: bad kernel tag` and halt. Otherwise print the jump address. Pass that address to an assembly routine as its first argument in `x0`.
+Print the starting LBA. Read that sector into RAM at `0x100000`. Check bytes 4 through 7 for `KRN1`. If they differ, print `STOP: bad kernel tag` and halt. Otherwise print the jump address. Pass the address in `x0` to an assembly routine named `enter_kernel`. Export it with `.global enter_kernel`.
 
 ```text
 dsb sy      finish the stores to RAM
@@ -316,3 +316,43 @@ This is a QEMU lab. A real Pi 3 normally loads your first image from a FAT firmw
 **Reference run**  ·  QEMU 11.1.4, raspi3b, AArch64 ELF GCC 16.2. The Makefile defaults to the Linux cross compiler. Hardware was not tested.
 
 [QEMU Pi models](https://www.qemu.org/docs/master/system/arm/raspi.html) · [QEMU SD model](https://github.com/qemu/qemu/blob/master/hw/sd/sd.c) · [Raspberry Pi boot sequence](https://www.raspberrypi.com/documentation/computers/raspberry-pi.html#boot-sequence)
+
+## 9 · Step into the kernel with GDB
+
+Osher, I recommend **GDB Multiarch**. It connects to QEMU’s built-in GDB server. You can pause the CPU before your first print, inspect the bytes that arrived from SD and step across the jump into the kernel.
+
+### 01 · Open two terminals in the same directory
+
+On Debian or Ubuntu, install the debugger once with `sudo apt install gdb-multiarch`. Choose one row below. Start QEMU in terminal 1. It waits silently. Then start GDB in terminal 2.
+
+| What to debug | Directory | Terminal 1 | Terminal 2 |
+| --- | --- | --- | --- |
+| Original kernel | Repository root | make debug | make gdb |
+| Loader only | sd-lab | make debug-loader | make gdb-loader |
+| Full SD boot | sd-lab | make debug | make gdb |
+
+GDB connects to `127.0.0.1:1234` and stops at `0x80000`. Try `x/i $pc` to see the next instruction. For the original kernel, type `thbreak kernel_main` and then `continue`. For the loader alone, use `thbreak loader_main` instead.
+
+### 02 · Pause before the jump during a full SD boot
+
+Use the last row above. GDB reads symbols from both ELF files. Your loader still has to read the kernel from the SD card. Enter these commands at the `(gdb)` prompt.
+
+```gdb
+display/i $pc
+thbreak *enter_kernel
+continue
+info registers pc x0 sp
+x/8bx 0x100000
+```
+
+The temporary breakpoint stops you at the assembly routine from step 7. Check that `x0` is `0x100000`. The eight bytes at that address should be `02 00 00 14 4b 52 4e 31`. The final four spell `KRN1`.
+
+### 03 · Watch the next instruction change
+
+Type `si` to step one instruction at a time until GDB shows `br x0`. That instruction is about to run. **Type `si` once more.** You should now be in `kernel.S` at `0x100000`. One more `si` skips the tag and lands at `0x100008`.
+
+**Live view**  ·  Type `layout asm`, then `layout regs` to watch instructions and registers together as you step. Use `tui disable` to return to the plain prompt.
+
+Use `thbreak kernel_main` and `continue` to stop in C. Type `detach` to let the kernel print, then `quit` to leave GDB. Press **Ctrl+C** in terminal 1 to stop QEMU.
+
+[QEMU GDB server](https://www.qemu.org/docs/master/system/gdb.html) · [GDB breakpoints](https://sourceware.org/gdb/current/onlinedocs/gdb.html/Set-Breaks.html) · [GDB terminal views](https://sourceware.org/gdb/current/onlinedocs/gdb.html/TUI-Commands.html) · [Debian package](https://packages.debian.org/stable/gdb-multiarch)

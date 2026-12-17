@@ -1,5 +1,8 @@
-run : kernel8.img
-	qemu-system-aarch64 -M raspi3b -kernel kernel8.img -serial stdio -display none
+.PHONY: run debug
+debug: QEMU_EXTRA = $(QEMU_DEBUG)
+run debug: kernel8.img
+	qemu-system-aarch64 -M raspi3b -kernel kernel8.img -serial stdio -display none $(QEMU_EXTRA)
+
 kernel8.elf : boot.S kernel.c linker.ld
 	aarch64-linux-gnu-gcc -Wall -O2 -g -ffreestanding -nostdlib -nostartfiles -mgeneral-regs-only -fno-pic -no-pie -T linker.ld boot.S kernel.c -Wl,--build-id=none -o kernel8.elf
 kernel8.img: kernel8.elf
@@ -15,3 +18,6 @@ sd-run:
 
 sd-help:
 	$(MAKE) -C sd-lab help
+
+DEBUG_ELF := kernel8.elf
+include debug.mk

@@ -42,8 +42,9 @@ bootloader.img kernel.img: %.img: %.elf
 	$(OBJCOPY) -O binary $< $@
 
 # Step 3. Both targets work before you have a card builder.
-run-loader: loader
-	$(QEMU)
+debug-loader: QEMU_EXTRA = $(QEMU_DEBUG)
+run-loader debug-loader: loader
+	$(QEMU) $(QEMU_EXTRA)
 
 check: loader kernel
 	$(CROSS)nm -n bootloader.elf | grep -E '^0*80000 [Tt] _start$$'
@@ -71,9 +72,18 @@ inspect: card
 	od -An -tx1 -j $$(( $(LBA) * 512 )) -N 8 sd.img
 
 # Step 8. QEMU launches only the loader. The kernel lives on the card.
-trace: TRACE := -trace enable=sdhci_send_command
-run trace: all
-	$(QEMU) -drive file=sd.img,if=sd,format=raw,snapshot=on $(TRACE)
+trace: QEMU_EXTRA := -trace enable=sdhci_send_command
+debug: QEMU_EXTRA = $(QEMU_DEBUG)
+run trace debug: all
+	$(QEMU) -drive file=sd.img,if=sd,format=raw,snapshot=on $(QEMU_EXTRA)
+
+# The kernel arrives via SD. Give GDB its symbols without copying code into RAM.
+.PHONY: debug debug-loader gdb-loader
+DEBUG_ELF := bootloader.elf
+GDB_SYMBOLS := -ex 'with confirm off -- add-symbol-file kernel.elf 0x100000'
+gdb-loader: GDB_SYMBOLS :=
+gdb-loader: gdb
+include ../debug.mk
 
 clean:
 	rm -f $(OBJS) $(OBJS:.o=.d) bootloader.elf kernel.elf bootloader.img kernel.img sd.img
@@ -90,6 +100,9 @@ help:
 	    'make             Build the loader, kernel and SD card' \
 	    'make run         Boot with the SD card attached' \
 	    'make trace       Boot and trace SD commands' \
+	    'make debug       Pause QEMU at startup with the SD card attached' \
+	    'make gdb         Attach GDB in a second terminal and stop at 0x80000' \
+	    'make debug-loader / make gdb-loader    Debug before the SD card is ready' \
 	    'make clean       Remove generated files, including sd.img'
 
 # Give a useful first error even in a fresh checkout.
