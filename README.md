@@ -10,6 +10,10 @@ Osher, your goal is to watch your own bootloader read a kernel from an SD card, 
 2. **[Load a kernel from an SD card](docs/Osher-ARM64-SD-Boot.md)** · [PDF](docs/Osher-ARM64-SD-Boot.pdf)
    Follow steps 1–9 in order. Move into **`sd-lab/`** when step 1 asks you to. The Makefile is ready for you to write the loader, kernel and card builder. Finish by stepping through `br x0` in GDB and watching the CPU execute the first kernel instruction at `0x100000`.
 
+**Optional after guide 1** · [Inside ARM64 `kprintf`](docs/Osher-kprintf-ARM64.md) · [PDF](docs/Osher-kprintf-ARM64.pdf)
+
+Follow 42 from register `x1` to `va_arg` in GDB. See how `va_start` sets up the next read, then write your own kernel headers and compile `kprintf.c` separately. Stay in the repository root for this exercise.
+
 **Check your directory before running `make run`.** In the root it starts your original kernel. In `sd-lab/` it starts your loader with the SD image attached.
 
 ## Progress checklist
