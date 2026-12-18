@@ -12,7 +12,11 @@ Osher, your goal is to watch your own bootloader read a kernel from an SD card, 
 
 **After guide 1** · [Inside ARM64 `kprintf`](docs/Osher-kprintf-ARM64.md) · [PDF](docs/Osher-kprintf-ARM64.pdf)
 
-Follow 42 from register `x1` to `va_arg` in GDB. See how `va_start` sets up the next read, then write your own kernel headers and compile `kprintf.c` separately. Stay in the repository root for this exercise.
+Follow 42 from register `x1` to `va_arg` in GDB. See how `va_start` sets up the next read, then write your own kernel headers.
+
+**Before the SD lab** · [Separate compilation and linking](docs/Osher-Compilation-and-Linking.md) · [PDF](docs/Osher-Compilation-and-Linking.pdf)
+
+Stay in the repository root. Build `kernel.c`, `kprintf.c` and `uart.c` separately, see how the linker fills in a call to `kprintf` and catch the first letter of `plain text` in GDB.
 
 **Check your directory before running `make run`.** In the root it starts your original kernel. In `sd-lab/` it starts your loader with the SD image attached.
 
@@ -29,7 +33,7 @@ To record your progress, edit this README, change `[ ]` to `[x]` on each complet
 - [ ] Find the missing hex digit in `uart_puthex`. Fix it and verify that 255 prints as `0x00000000000000FF`.
 - [ ] [Trace `kprintf` in GDB](docs/Osher-kprintf-ARM64.md#watch-one-load-in-gdb). Follow 42 from `x1` to its stack slot. Check that `va_start` sets `args.__gr_offs` to `-56` and the first `va_arg` advances it to `-48`.
 - [ ] [Write your own kernel headers](docs/Osher-kprintf-ARM64.md#write-your-own-kernel-headers). Add include guards to `kprintf.h` and `uart.h`. Verify that each header passes `-fsyntax-only` on its own.
-- [ ] [Compile `kernel.c` and `kprintf.c` separately](docs/Osher-kprintf-ARM64.md#02--give-each-source-file-the-headers-it-uses). Replace `#include "kprintf.c"` with `#include "kprintf.h"`, update the root Makefile and run `make -B run`. Check that the UART output stays the same.
+- [ ] [Compile and link the three C files](docs/Osher-Compilation-and-Linking.md). Build `kernel.o`, `kprintf.o` and `uart.o` separately, then link them with `boot.o`. Check that `make run` prints the same text and `bt 3` in GDB shows all three C files.
 
 ### 2. Build two images · SD guide, steps 1–3
 
