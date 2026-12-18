@@ -10,7 +10,7 @@ Osher, your goal is to watch your own bootloader read a kernel from an SD card, 
 2. **[Load a kernel from an SD card](docs/Osher-ARM64-SD-Boot.md)** · [PDF](docs/Osher-ARM64-SD-Boot.pdf)
    Follow steps 1–9 in order. Move into **`sd-lab/`** when step 1 asks you to. The Makefile is ready for you to write the loader, kernel and card builder. Finish by stepping through `br x0` in GDB and watching the CPU execute the first kernel instruction at `0x100000`.
 
-**Optional after guide 1** · [Inside ARM64 `kprintf`](docs/Osher-kprintf-ARM64.md) · [PDF](docs/Osher-kprintf-ARM64.pdf)
+**After guide 1** · [Inside ARM64 `kprintf`](docs/Osher-kprintf-ARM64.md) · [PDF](docs/Osher-kprintf-ARM64.pdf)
 
 Follow 42 from register `x1` to `va_arg` in GDB. See how `va_start` sets up the next read, then write your own kernel headers and compile `kprintf.c` separately. Stay in the repository root for this exercise.
 
@@ -27,6 +27,9 @@ To record your progress, edit this README, change `[ ]` to `[x]` on each complet
 - [ ] Run `make debug` and `make gdb` in two terminals. Stop in `kernel_main` and inspect `sp`.
 - [ ] Step into `kprintf`, inspect `fmt[i]` and use `bt` to find the caller.
 - [ ] Find the missing hex digit in `uart_puthex`. Fix it and verify that 255 prints as `0x00000000000000FF`.
+- [ ] [Trace `kprintf` in GDB](docs/Osher-kprintf-ARM64.md#watch-one-load-in-gdb). Follow 42 from `x1` to its stack slot. Check that `va_start` sets `args.__gr_offs` to `-56` and the first `va_arg` advances it to `-48`.
+- [ ] [Write your own kernel headers](docs/Osher-kprintf-ARM64.md#write-your-own-kernel-headers). Add include guards to `kprintf.h` and `uart.h`. Verify that each header passes `-fsyntax-only` on its own.
+- [ ] [Compile `kernel.c` and `kprintf.c` separately](docs/Osher-kprintf-ARM64.md#02--give-each-source-file-the-headers-it-uses). Replace `#include "kprintf.c"` with `#include "kprintf.h"`, update the root Makefile and run `make -B run`. Check that the UART output stays the same.
 
 ### 2. Build two images · SD guide, steps 1–3
 
